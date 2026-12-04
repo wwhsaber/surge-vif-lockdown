@@ -1,0 +1,11 @@
+{
+  "name": "VIF Lockdown",
+  "identifier": "com.wwhsaber.viflockdown",
+  "version": "0.1.0",
+  "out": "build",
+  "macos": {
+    "infoPlist": {
+      "LSUIElement": true
+    }
+  }
+}
