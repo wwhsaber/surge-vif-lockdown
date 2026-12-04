@@ -1,7 +1,7 @@
 {
   "name": "Surge VIF Lockdown",
   "identifier": "com.wwhsaber.surgeviflockdown",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "out": "build",
   "macos": {
     "infoPlist": {

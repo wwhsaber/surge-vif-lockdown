@@ -30,10 +30,10 @@ default            192.168.1.1        UGScIg                en0
 0/2                link#29            UCSg                utun8
 64/2               link#29            UCSg                utun8
 100.64/10          link#22            UCS                 utun5
-128/1              127.0.0.1          UGSR                  lo0
-128/2              link#29            UCSg                utun8
+128.0/1            127.0.0.1          UGSR                  lo0
+128.0/2            link#29            UCSg                utun8
 192.168.1/24       link#14            UCS                   en0
-192/2              link#29            UCSg                utun8
+192.0.0/2          link#29            UCSg                utun8
 `
 
 const sampleBlockedV4 = `Routing tables
@@ -42,7 +42,7 @@ Internet:
 Destination        Gateway            Flags               Netif Expire
 default            192.168.1.1        UGScg                 en0
 0/1                127.0.0.1          UGSR                  lo0
-128/1              127.0.0.1          UGSR                  lo0
+128.0/1            127.0.0.1          UGSR                  lo0
 192.168.1/24       link#14            UCS                   en0
 `
 
@@ -53,7 +53,7 @@ Destination        Gateway            Flags               Netif Expire
 default            link#30            UCSg                utun9
 default            192.168.1.1        UGScIg                en0
 0/1                127.0.0.1          UGSR                  lo0
-128/1              127.0.0.1          UGSR                  lo0
+128.0/1            127.0.0.1          UGSR                  lo0
 192.168.1/24       link#14            UCS                   en0
 198.18.0.1         198.18.0.1         UH                  utun9
 `
@@ -140,6 +140,25 @@ func TestParseSnapshotRecoverable(t *testing.T) {
 	}
 	if snap.VIFInterface != "utun9" {
 		t.Errorf("VIFInterface = %q, want utun9", snap.VIFInterface)
+	}
+}
+
+func TestNormalizeBSDCIDR(t *testing.T) {
+	cases := map[string]string{
+		"0/1":         "0.0.0.0/1",
+		"128.0/1":     "128.0.0.0/1",
+		"128/1":       "128.0.0.0/1",
+		"64/2":        "64.0.0.0/2",
+		"128.0/2":     "128.0.0.0/2",
+		"192.0.0/2":   "192.0.0.0/2",
+		"192.0.0.0/2": "192.0.0.0/2",
+		"default":     "default",
+		"::/1":        "::/1",
+	}
+	for in, want := range cases {
+		if got := normalizeBSDCIDR(in); got != want {
+			t.Errorf("normalizeBSDCIDR(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

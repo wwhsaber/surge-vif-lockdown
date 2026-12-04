@@ -241,9 +241,11 @@ func statusBadgeStyle(t *ui.Theme, state lockdown.State) (string, ui.Color, ui.C
 func statusSummary(t *ui.Theme, snap lockdown.Snapshot) (string, string, ui.Color) {
 	switch snap.State {
 	case lockdown.StateProtected:
-		return "已保护 · 正常联网",
-			fmt.Sprintf("已将 /2 路由绑定至 %s 并写入内核 /1 Reject 路由；Surge 退出或崩溃时将零延迟断网。", snap.VIFInterface),
-			t.Success
+		desc := fmt.Sprintf("已将 /2 路由绑定至 %s 并写入内核 /1 Reject 路由；Surge 退出或崩溃时将零延迟断网。", snap.VIFInterface)
+		if !snap.HelperInstalled {
+			desc += "（未安装 Helper 时，Surge 重启后需手动点「重新绑定」恢复）"
+		}
+		return "已保护 · 正常联网", desc, t.Success
 	case lockdown.StateBlocked:
 		return "断路保护已触发 · 外网已阻断",
 			"Surge 虚拟网卡已断开，所有非豁免公网流量均被内核拦截。恢复 Surge 增强模式或点击下方 Release。",

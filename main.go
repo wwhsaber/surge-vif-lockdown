@@ -16,7 +16,7 @@ import (
 	"github.com/wwhsaber/surge-vif-lockdown/internal/lockdown"
 )
 
-const appVersion = "0.1.0"
+const appVersion = "0.1.1"
 
 type lockdownApp struct {
 	svc            lockdown.Service

@@ -6,10 +6,9 @@ import (
 )
 
 var (
-	v4VIFPrefixes = []string{"0", "64", "128", "192"}
-	v4VIFNets     = []string{"0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2"}
-	v4RejectNets  = []string{"0.0.0.0/1", "128.0.0.0/1"}
-	v6RejectNets  = []string{"::/1", "8000::/1"}
+	v4VIFNets    = []string{"0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2"}
+	v4RejectNets = []string{"0.0.0.0/1", "128.0.0.0/1"}
+	v6RejectNets = []string{"::/1", "8000::/1"}
 )
 
 type routeEntry struct {
@@ -17,6 +16,34 @@ type routeEntry struct {
 	gw    string
 	flags string
 	netif string
+}
+
+// normalizeBSDCIDR expands macOS/BSD netstat abbreviated IPv4 CIDRs into canonical A.B.C.D/M form.
+// BSD netname() prints Class A with 1 octet ("0/1", "64/2"), Class B with 2 octets ("128.0/1",
+// "128.0/2"), and Class C with 3 octets ("192.0.0/2").
+func normalizeBSDCIDR(dest string) string {
+	ipPart, mask, hasMask := strings.Cut(dest, "/")
+	if !hasMask || ipPart == "" || mask == "" {
+		return dest
+	}
+	octets := strings.Split(ipPart, ".")
+	if len(octets) < 1 || len(octets) > 4 {
+		return dest
+	}
+	for _, o := range octets {
+		if o == "" {
+			return dest
+		}
+		for _, ch := range o {
+			if ch < '0' || ch > '9' {
+				return dest
+			}
+		}
+	}
+	for len(octets) < 4 {
+		octets = append(octets, "0")
+	}
+	return strings.Join(octets, ".") + "/" + mask
 }
 
 // ParseSnapshot builds a Snapshot from raw outputs of:
@@ -42,6 +69,7 @@ func ParseSnapshot(v4Table, v6Table, probeOut string, helperInstalled bool) Snap
 		isReject := strings.ContainsAny(e.flags, "RB")
 		isUtun := strings.HasPrefix(e.netif, "utun")
 		isPhysical := strings.HasPrefix(e.netif, "en")
+		normDest := normalizeBSDCIDR(e.dest)
 
 		if e.dest == "default" {
 			if isUtun && !isReject {
@@ -62,11 +90,11 @@ func ParseSnapshot(v4Table, v6Table, probeOut string, helperInstalled bool) Snap
 			surgeFakeIPUtun = e.netif
 		}
 
-		// Match /2 routes bound to utun* (BSD prints 0/2 or 0.0.0.0/2, etc.)
+		// Match /2 routes bound to utun* regardless of BSD classful CIDR abbreviation.
 		if isUtun && !isReject {
-			for _, p := range v4VIFPrefixes {
-				if e.dest == p+"/2" || e.dest == p+".0.0.0/2" {
-					vifMatched[p] = true
+			for _, net := range v4VIFNets {
+				if normDest == net {
+					vifMatched[net] = true
 					if snap.VIFInterface == "" {
 						snap.VIFInterface = e.netif
 					}
@@ -74,17 +102,16 @@ func ParseSnapshot(v4Table, v6Table, probeOut string, helperInstalled bool) Snap
 			}
 		}
 
-		// Match /1 Reject or Blackhole routes
+		// Match /1 Reject or Blackhole routes ("0/1" -> "0.0.0.0/1", "128.0/1" -> "128.0.0.0/1").
 		if isReject {
-			if e.dest == "0/1" || e.dest == "0.0.0.0/1" {
-				rejectV4Matched["0"] = true
-			}
-			if e.dest == "128/1" || e.dest == "128.0.0.0/1" {
-				rejectV4Matched["128"] = true
+			for _, net := range v4RejectNets {
+				if normDest == net {
+					rejectV4Matched[net] = true
+				}
 			}
 		}
 
-		// Detect exempt LAN, Tailscale, and Container/VM routes
+		// Detect exempt LAN, Tailscale, and Container/VM routes.
 		if !isReject {
 			if kind, ok := classifyExemptRoute(e); ok {
 				key := e.dest + "@" + e.netif
@@ -100,7 +127,6 @@ func ParseSnapshot(v4Table, v6Table, probeOut string, helperInstalled bool) Snap
 		}
 	}
 
-	// Prefer the utun interface explicitly hosting Surge's 198.18.0.1 if default didn't set it.
 	if snap.VIFInterface == "" && surgeFakeIPUtun != "" {
 		snap.VIFInterface = surgeFakeIPUtun
 	}
@@ -108,11 +134,10 @@ func ParseSnapshot(v4Table, v6Table, probeOut string, helperInstalled bool) Snap
 	rejectV6Matched := make(map[string]bool, 2)
 	for _, e := range v6Entries {
 		if strings.ContainsAny(e.flags, "RB") {
-			if e.dest == "::/1" {
-				rejectV6Matched["::/1"] = true
-			}
-			if e.dest == "8000::/1" {
-				rejectV6Matched["8000::/1"] = true
+			for _, net := range v6RejectNets {
+				if e.dest == net {
+					rejectV6Matched[net] = true
+				}
 			}
 		}
 	}
