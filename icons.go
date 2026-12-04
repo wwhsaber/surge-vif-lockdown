@@ -15,16 +15,16 @@ import (
 func trayIconForState(state lockdown.State) ([]byte, bool) {
 	switch state {
 	case lockdown.StateBlocked:
-		// Vivid macOS red alert shield (non-template so it stands out immediately)
-		return renderShieldPNG(36, color.NRGBA{R: 255, G: 59, B: 48, A: 255}, true, glyphExclamation), false
+		// Apple System Red alert shield (non-template so it stands out immediately)
+		return renderShieldPNG(36, color.NRGBA{R: 255, G: 69, B: 58, A: 255}, true, glyphExclamation), false
 	case lockdown.StateProtected:
-		// Solid monochrome shield with keyhole cutout (template icon)
-		return renderShieldPNG(36, color.NRGBA{R: 0, G: 0, B: 0, A: 255}, true, glyphLock), true
+		// Apple System Green shield with keyhole (non-template so protected state is visibly green)
+		return renderShieldPNG(36, color.NRGBA{R: 48, G: 209, B: 88, A: 255}, true, glyphLock), false
 	case lockdown.StateRecoverable, lockdown.StatePartial:
-		// Amber warning shield
+		// Apple System Orange warning shield
 		return renderShieldPNG(36, color.NRGBA{R: 255, G: 159, B: 10, A: 255}, true, glyphExclamation), false
 	default:
-		// Hollow outline shield when unlocked (template icon)
+		// Hollow monochrome outline shield when unlocked (template icon adapts to light/dark menu bar)
 		return renderShieldPNG(36, color.NRGBA{R: 0, G: 0, B: 0, A: 255}, false, glyphNone), true
 	}
 }

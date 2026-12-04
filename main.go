@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
 	"github.com/wwhsaber/surge-vif-lockdown/internal/lockdown"
 )
 
-const appVersion = "0.1.1"
+const appVersion = "0.1.2"
 
 type lockdownApp struct {
 	svc            lockdown.Service
@@ -26,20 +27,25 @@ type lockdownApp struct {
 	lastState      lockdown.State
 	hasLastState   bool
 	busy           bool
+	lockToggle     bool
+	helperToggle   bool
 	blockIPv6      bool
 	allowForceLock bool
-	notice         string
-	noticeIsErr    bool
-	quitting       bool
-	stopPoll       context.CancelFunc
+	notice          string
+	noticeIsErr     bool
+	availableUpdate string
+	quitting        bool
+	stopPoll        context.CancelFunc
 
-	onQuit func()
+	onQuit        func()
+	onCheckUpdate func()
 }
 
 func newLockdownApp(svc lockdown.Service) *lockdownApp {
 	return &lockdownApp{
-		svc:    svc,
-		onQuit: mygo.App.Quit,
+		svc:           svc,
+		onQuit:        mygo.App.Quit,
+		onCheckUpdate: updater.CheckForUpdates,
 	}
 }
 
@@ -54,6 +60,11 @@ func (a *lockdownApp) applySnapshot(snap lockdown.Snapshot) {
 	a.snap = snap
 	a.lastState = snap.State
 	a.hasLastState = true
+
+	if !a.busy {
+		a.lockToggle = snap.Locked()
+		a.helperToggle = snap.HelperInstalled
+	}
 
 	if snap.Err != "" {
 		a.setNotice(snap.Err, true)
@@ -367,6 +378,7 @@ func (a *lockdownApp) buildTrayMenu() *mygo.Menu {
 			Label: "刷新路由状态",
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.refreshAsync() },
 		},
+		updater.MenuItem(),
 		mygo.Separator(),
 		&mygo.MenuItem{Label: "退出 Surge VIF Lockdown", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	)
@@ -401,6 +413,8 @@ func (a *lockdownApp) ready() {
 	a.snap = a.svc.Inspect(context.Background())
 	a.lastState = a.snap.State
 	a.hasLastState = true
+	a.lockToggle = a.snap.Locked()
+	a.helperToggle = a.snap.HelperInstalled
 
 	icon, template := trayIconForState(a.snap.State)
 	var err error
@@ -416,10 +430,13 @@ func (a *lockdownApp) ready() {
 
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:             "Surge VIF Lockdown",
-		Width:             396,
-		Height:            500,
+		Width:             364,
+		Height:            446,
 		Hidden:            true,
 		Frameless:         true,
+		Transparent:       true,
+		Vibrancy:          mygo.VibrancyPopover,
+		CornerRadius:      14,
 		DisableResize:     true,
 		DisableMinimize:   true,
 		DisableMaximize:   true,
@@ -451,6 +468,14 @@ func (a *lockdownApp) ready() {
 
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) {
 		a.refreshAsync()
+	})
+
+	a.availableUpdate = updater.AvailableVersion()
+	updater.OnChange(func() {
+		a.availableUpdate = updater.AvailableVersion()
+		if a.win != nil && a.win.IsVisible() {
+			a.win.Invalidate()
+		}
 	})
 
 	mygo.App.OnSecondInstance(func([]string, string) {
@@ -610,6 +635,7 @@ func main() {
 	}
 
 	a := newLockdownApp(svc)
+	mygo.Use(updater.Plugin)
 	mygo.App.SetName("Surge VIF Lockdown")
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })

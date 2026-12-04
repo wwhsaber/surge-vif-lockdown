@@ -102,14 +102,14 @@ func TestViewReadyDirectWithoutModule(t *testing.T) {
 	a.snap = svc.snap
 	a.onQuit = func() {}
 
-	tt := ui.NewTester(a.view, 396, 500)
-	if !tt.HasText("已检测到 Surge VIF (utun8) · 可直接开启") {
-		t.Fatalf("expected direct-ready banner without Surge module, got %q", tt.Texts())
+	tt := ui.NewTester(a.view, 364, 446)
+	if !tt.HasText("断路保护未开启") {
+		t.Fatalf("expected unlocked hero title, got %q", tt.Texts())
 	}
 	if err := tt.Click("同步封堵 IPv6"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("开启 Lockdown"); err != nil {
+	if err := tt.Click("Lockdown 开关"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -140,11 +140,11 @@ func TestViewBlockedShowsRelease(t *testing.T) {
 	a.snap = svc.snap
 	a.onQuit = func() {}
 
-	tt := ui.NewTester(a.view, 396, 500)
-	if !tt.HasText("已阻断") || !tt.HasText("Release 解除锁定") {
+	tt := ui.NewTester(a.view, 364, 446)
+	if !tt.HasText("外网已阻断") || !tt.HasText("Release 解除阻断") {
 		t.Fatalf("expected blocked banner & Release button, got %q", tt.Texts())
 	}
-	if err := tt.Click("Release 解除锁定"); err != nil {
+	if err := tt.Click("Release 解除阻断"); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(time.Second)
@@ -175,7 +175,7 @@ func TestViewRecoverableShowsRebind(t *testing.T) {
 	a.snap = svc.snap
 	a.onQuit = func() {}
 
-	tt := ui.NewTester(a.view, 396, 500)
+	tt := ui.NewTester(a.view, 364, 446)
 	if !tt.HasText("重新绑定 utun9") {
 		t.Fatalf("expected rebind button, got %q", tt.Texts())
 	}
@@ -204,9 +204,15 @@ func TestTrayIconsRenderValidPNG(t *testing.T) {
 		lockdown.StateRecoverable,
 		lockdown.StatePartial,
 	} {
-		data, _ := trayIconForState(st)
+		data, tmpl := trayIconForState(st)
 		if len(data) < 64 {
 			t.Errorf("tray icon for %s too small (%d bytes)", st, len(data))
+		}
+		if st == lockdown.StateProtected && tmpl {
+			t.Errorf("StateProtected icon should be non-template green shield")
+		}
+		if st == lockdown.StateUnlocked && !tmpl {
+			t.Errorf("StateUnlocked icon should be monochrome template shield")
 		}
 	}
 }

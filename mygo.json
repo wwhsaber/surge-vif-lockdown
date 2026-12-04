@@ -1,8 +1,12 @@
 {
   "name": "Surge VIF Lockdown",
   "identifier": "com.wwhsaber.surgeviflockdown",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "out": "build",
+  "updates": {
+    "publicKey": "TAgqkr8q3+PZRUcYZ5qectzl9HGNgZ6Sewlj4nwztno=",
+    "github": "wwhsaber/surge-vif-lockdown"
+  },
   "macos": {
     "infoPlist": {
       "LSUIElement": true
