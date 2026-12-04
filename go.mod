@@ -1,4 +1,4 @@
-module github.com/wwhsaber/vif-lockdown
+module github.com/wwhsaber/surge-vif-lockdown
 
 go 1.27.4
 

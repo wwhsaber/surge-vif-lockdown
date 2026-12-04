@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/wwhsaber/vif-lockdown/internal/lockdown"
+	"github.com/wwhsaber/surge-vif-lockdown/internal/lockdown"
 )
 
 type fakeService struct {

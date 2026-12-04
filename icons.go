@@ -7,7 +7,7 @@ import (
 	"image/png"
 	"math"
 
-	"github.com/wwhsaber/vif-lockdown/internal/lockdown"
+	"github.com/wwhsaber/surge-vif-lockdown/internal/lockdown"
 )
 
 // trayIconForState renders a crisp 36x36 (@2x Retina) shield icon for the macOS menu bar.

@@ -1,4 +1,4 @@
-# VIF Lockdown
+# Surge VIF Lockdown
 
 一个基于 [MyGo](https://github.com/egoist/mygo)（纯 Go + Metal 原生 UI，无 Electron / 无 cgo）构建的 macOS 菜单栏工具，为 **Surge Mac 增强模式（VIF）** 提供**零配置、内核级断路保护（Kill Switch）**。
 
@@ -29,7 +29,7 @@
 ## 快速开始
 
 1. 打开 Surge Mac 并确保已开启 **增强模式（VIF）**。
-2. 运行打包好的 `VIF Lockdown.app`，点击顶部菜单栏盾牌图标打开控制面板。
+2. 运行打包好的 `Surge VIF Lockdown.app`，点击顶部菜单栏盾牌图标打开控制面板。
 3. 直接点击 **「开启 Lockdown」**（可选勾选 **「同步封堵 IPv6」**），输入密码/Touch ID 完成授权即可。
 4. （可选）点击面板下方的 **「安装 Helper」**，即可获得开机自动锁定 + Surge 重启后自动无感恢复联网能力。
 5. 如需解除，随时点击 **「Release 解除锁定」**。
@@ -38,16 +38,16 @@
 
 ```bash
 # 查看当前状态（无需 sudo）
-"/Applications/VIF Lockdown.app/Contents/MacOS/VIF Lockdown" status
+"/Applications/Surge VIF Lockdown.app/Contents/MacOS/Surge VIF Lockdown" status
 
 # 开启 Lockdown（自动识别 Surge utun 并绑定 /2 + 写入 /1 Reject）
-sudo "/Applications/VIF Lockdown.app/Contents/MacOS/VIF Lockdown" lock [--ipv6] [--force]
+sudo "/Applications/Surge VIF Lockdown.app/Contents/MacOS/Surge VIF Lockdown" lock [--ipv6] [--force]
 
 # Surge 重启后手动重新绑定新 utun
-sudo "/Applications/VIF Lockdown.app/Contents/MacOS/VIF Lockdown" rebind
+sudo "/Applications/Surge VIF Lockdown.app/Contents/MacOS/Surge VIF Lockdown" rebind
 
 # 一键解除所有 Reject 与 /2 路由
-sudo "/Applications/VIF Lockdown.app/Contents/MacOS/VIF Lockdown" release
+sudo "/Applications/Surge VIF Lockdown.app/Contents/MacOS/Surge VIF Lockdown" release
 ```
 
 ## 开发与打包

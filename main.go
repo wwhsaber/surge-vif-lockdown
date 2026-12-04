@@ -13,7 +13,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/wwhsaber/vif-lockdown/internal/lockdown"
+	"github.com/wwhsaber/surge-vif-lockdown/internal/lockdown"
 )
 
 const appVersion = "0.1.0"
@@ -76,19 +76,19 @@ func (a *lockdownApp) syncTray() {
 	switch a.snap.State {
 	case lockdown.StateBlocked:
 		a.tray.SetTitle(" BLOCKED")
-		a.tray.SetToolTip("VIF Lockdown — 外网已阻断（Surge VIF 断开），点击打开面板或 Release")
+		a.tray.SetToolTip("Surge VIF Lockdown — 外网已阻断（Surge VIF 断开），点击打开面板或 Release")
 	case lockdown.StateRecoverable:
 		a.tray.SetTitle(" REBIND")
-		a.tray.SetToolTip("VIF Lockdown — Surge 已恢复，点击重新绑定路由")
+		a.tray.SetToolTip("Surge VIF Lockdown — Surge 已恢复，点击重新绑定路由")
 	case lockdown.StateProtected:
 		a.tray.SetTitle("")
-		a.tray.SetToolTip("VIF Lockdown — 已保护（Surge VIF 正常）")
+		a.tray.SetToolTip("Surge VIF Lockdown — 已保护（Surge VIF 正常）")
 	case lockdown.StatePartial:
 		a.tray.SetTitle(" !")
-		a.tray.SetToolTip("VIF Lockdown — Reject 路由不完整")
+		a.tray.SetToolTip("Surge VIF Lockdown — Reject 路由不完整")
 	default:
 		a.tray.SetTitle("")
-		a.tray.SetToolTip("VIF Lockdown — 未开启锁定")
+		a.tray.SetToolTip("Surge VIF Lockdown — 未开启锁定")
 	}
 }
 
@@ -368,7 +368,7 @@ func (a *lockdownApp) buildTrayMenu() *mygo.Menu {
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.refreshAsync() },
 		},
 		mygo.Separator(),
-		&mygo.MenuItem{Label: "退出 VIF Lockdown", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		&mygo.MenuItem{Label: "退出 Surge VIF Lockdown", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	)
 	return mygo.NewMenu(items)
 }
@@ -407,7 +407,7 @@ func (a *lockdownApp) ready() {
 	a.tray, err = mygo.NewTray(mygo.TrayOptions{
 		Icon:           icon,
 		IconIsTemplate: template,
-		ToolTip:        "VIF Lockdown",
+		ToolTip:        "Surge VIF Lockdown",
 	})
 	if err != nil {
 		log.Fatal("tray: ", err)
@@ -415,7 +415,7 @@ func (a *lockdownApp) ready() {
 	a.syncTray()
 
 	a.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:             "VIF Lockdown",
+		Title:             "Surge VIF Lockdown",
 		Width:             396,
 		Height:            500,
 		Hidden:            true,
@@ -579,20 +579,20 @@ func runCLI(args []string, svc lockdown.Service) (handled bool, exitCode int) {
 		return true, runWatchDaemon(svc, blockIPv6)
 
 	case "version", "--version", "-v":
-		fmt.Printf("VIF Lockdown v%s\n", appVersion)
+		fmt.Printf("Surge VIF Lockdown v%s\n", appVersion)
 		return true, 0
 
 	case "help", "--help", "-h":
-		fmt.Println("VIF Lockdown — macOS 内核级断路保护工具（无需修改 Surge 配置）")
+		fmt.Println("Surge VIF Lockdown — macOS 内核级断路保护工具（无需修改 Surge 配置）")
 		fmt.Println("")
 		fmt.Println("用法:")
-		fmt.Println("  直接运行（无参数）                    启动菜单栏常驻应用")
-		fmt.Println("  vif-lockdown status                   查看当前路由与锁定状态")
-		fmt.Println("  vif-lockdown lock [--ipv6] [--force]  绑定 Surge utun 并写入 /1 Reject 路由")
-		fmt.Println("  vif-lockdown rebind                   Surge 重启后重新绑定 /2 路由")
-		fmt.Println("  vif-lockdown release                  解除所有 Reject 路由并还原")
-		fmt.Println("  vif-lockdown watch [--ipv6]           后台守护模式（供 LaunchDaemon 使用）")
-		fmt.Println("  vif-lockdown version                  显示版本号")
+		fmt.Println("  直接运行（无参数）                         启动菜单栏常驻应用")
+		fmt.Println("  surge-vif-lockdown status                  查看当前路由与锁定状态")
+		fmt.Println("  surge-vif-lockdown lock [--ipv6] [--force] 绑定 Surge utun 并写入 /1 Reject 路由")
+		fmt.Println("  surge-vif-lockdown rebind                  Surge 重启后重新绑定 /2 路由")
+		fmt.Println("  surge-vif-lockdown release                 解除所有 Reject 路由并还原")
+		fmt.Println("  surge-vif-lockdown watch [--ipv6]          后台守护模式（供 LaunchDaemon 使用）")
+		fmt.Println("  surge-vif-lockdown version                 显示版本号")
 		return true, 0
 	default:
 		return false, 0
@@ -610,7 +610,7 @@ func main() {
 	}
 
 	a := newLockdownApp(svc)
-	mygo.App.SetName("VIF Lockdown")
+	mygo.App.SetName("Surge VIF Lockdown")
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })
 	mygo.App.WhenReady(a.ready)

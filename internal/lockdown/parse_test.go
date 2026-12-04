@@ -144,10 +144,10 @@ func TestParseSnapshotRecoverable(t *testing.T) {
 }
 
 func TestRenderHelperPlist(t *testing.T) {
-	plist := RenderHelperPlist("/Applications/VIF Lockdown.app/Contents/MacOS/VIF Lockdown", true)
+	plist := RenderHelperPlist("/Applications/Surge VIF Lockdown.app/Contents/MacOS/Surge VIF Lockdown", true)
 	for _, want := range []string{
 		HelperLabel,
-		"/Applications/VIF Lockdown.app/Contents/MacOS/VIF Lockdown",
+		"/Applications/Surge VIF Lockdown.app/Contents/MacOS/Surge VIF Lockdown",
 		"<string>watch</string>",
 		"<string>--ipv6</string>",
 		"<key>KeepAlive</key>",

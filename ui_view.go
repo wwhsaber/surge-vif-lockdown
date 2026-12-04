@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/wwhsaber/vif-lockdown/internal/lockdown"
+	"github.com/wwhsaber/surge-vif-lockdown/internal/lockdown"
 )
 
 func (a *lockdownApp) view(c *ui.Context) {
@@ -43,7 +43,7 @@ func (a *lockdownApp) renderHeader(c *ui.Context, t *ui.Theme, snap lockdown.Sna
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Gap(2).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "VIF Lockdown").FontSize(18).Bold()
+				ui.Text(c, "Surge VIF Lockdown").FontSize(17).Bold()
 				ui.Badge(c, badgeText).Background(badgeBg).TextColor(badgeFg)
 			})
 			ui.Text(c, "macOS 内核级断路保护 · 无需修改 Surge 配置").FontSize(11).TextColor(t.TextMuted)

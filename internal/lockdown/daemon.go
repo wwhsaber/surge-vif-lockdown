@@ -7,9 +7,9 @@ import (
 
 const (
 	// HelperLabel is the LaunchDaemon identifier installed in /Library/LaunchDaemons.
-	HelperLabel = "com.wwhsaber.vif-lockdown.helper"
+	HelperLabel = "com.wwhsaber.surge-vif-lockdown.helper"
 	// HelperPlistPath is the LaunchDaemon plist location on macOS.
-	HelperPlistPath = "/Library/LaunchDaemons/com.wwhsaber.vif-lockdown.helper.plist"
+	HelperPlistPath = "/Library/LaunchDaemons/com.wwhsaber.surge-vif-lockdown.helper.plist"
 )
 
 // RenderHelperPlist returns a macOS LaunchDaemon plist invoking execPath in `watch` mode.
@@ -36,9 +36,9 @@ func RenderHelperPlist(execPath string, blockIPv6 bool) string {
   <key>KeepAlive</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>/var/log/vif-lockdown.log</string>
+  <string>/var/log/surge-vif-lockdown.log</string>
   <key>StandardErrorPath</key>
-  <string>/var/log/vif-lockdown.log</string>
+  <string>/var/log/surge-vif-lockdown.log</string>
 </dict>
 </plist>
 `, HelperLabel, args.String())
