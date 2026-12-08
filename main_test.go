@@ -196,6 +196,46 @@ func TestViewRecoverableShowsRebind(t *testing.T) {
 	}
 }
 
+func TestTransientBounceDoesNotImmediatelyAlert(t *testing.T) {
+	svc := &fakeService{
+		snap: lockdown.Snapshot{
+			State:         lockdown.StateProtected,
+			VIFRouteCount: 4,
+			VIFInterface:  "utun8",
+			RejectV4Count: 2,
+		},
+	}
+	a := newLockdownApp(svc)
+	a.applySnapshot(svc.snap)
+
+	// Simulate Surge momentarily bouncing utun8 while toggling System Proxy.
+	a.applySnapshot(lockdown.Snapshot{
+		State:         lockdown.StateBlocked,
+		VIFRouteCount: 0,
+		RejectV4Count: 2,
+	})
+	if a.pendingAlertTimer == nil {
+		t.Fatalf("expected pending grace timer on transient Protected->Blocked bounce")
+	}
+	if a.blockedNotified {
+		t.Fatalf("expected no immediate alert during transient grace window")
+	}
+
+	// Simulate Helper rebinding within ~50ms.
+	a.applySnapshot(lockdown.Snapshot{
+		State:         lockdown.StateProtected,
+		VIFRouteCount: 4,
+		VIFInterface:  "utun8",
+		RejectV4Count: 2,
+	})
+	if a.pendingAlertTimer != nil {
+		t.Fatalf("expected pending grace timer to be canceled upon recovery")
+	}
+	if a.blockedNotified {
+		t.Fatalf("expected blockedNotified to remain false after silent transient recovery")
+	}
+}
+
 func TestTrayIconsRenderValidPNG(t *testing.T) {
 	for _, st := range []lockdown.State{
 		lockdown.StateUnlocked,

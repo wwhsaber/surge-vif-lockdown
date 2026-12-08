@@ -17,25 +17,32 @@ import (
 	"github.com/wwhsaber/surge-vif-lockdown/internal/lockdown"
 )
 
-const appVersion = "0.1.2"
+const appVersion = "0.1.3"
+
+// transientGraceDelay suppresses false-positive red alerts/notifications when Surge
+// momentarily reloads its VIF (e.g., when toggling System Proxy while Enhanced Mode stays on).
+// Kernel-level /1 Reject Routes still block leaked packets with 0ms delay during this window.
+const transientGraceDelay = 1500 * time.Millisecond
 
 type lockdownApp struct {
-	svc            lockdown.Service
-	win            *mygo.Window
-	tray           *mygo.Tray
-	snap           lockdown.Snapshot
-	lastState      lockdown.State
-	hasLastState   bool
-	busy           bool
-	lockToggle     bool
-	helperToggle   bool
-	blockIPv6      bool
-	allowForceLock bool
-	notice          string
-	noticeIsErr     bool
-	availableUpdate string
-	quitting        bool
-	stopPoll        context.CancelFunc
+	svc               lockdown.Service
+	win               *mygo.Window
+	tray              *mygo.Tray
+	snap              lockdown.Snapshot
+	lastState         lockdown.State
+	hasLastState      bool
+	busy              bool
+	lockToggle        bool
+	helperToggle      bool
+	blockIPv6         bool
+	allowForceLock    bool
+	notice            string
+	noticeIsErr       bool
+	availableUpdate   string
+	quitting          bool
+	stopPoll          context.CancelFunc
+	pendingAlertTimer *time.Timer
+	blockedNotified   bool
 
 	onQuit        func()
 	onCheckUpdate func()
@@ -54,6 +61,13 @@ func (a *lockdownApp) setNotice(msg string, isErr bool) {
 	a.noticeIsErr = isErr
 }
 
+func (a *lockdownApp) cancelPendingAlert() {
+	if a.pendingAlertTimer != nil {
+		a.pendingAlertTimer.Stop()
+		a.pendingAlertTimer = nil
+	}
+}
+
 func (a *lockdownApp) applySnapshot(snap lockdown.Snapshot) {
 	prev := a.lastState
 	hadPrev := a.hasLastState
@@ -70,11 +84,71 @@ func (a *lockdownApp) applySnapshot(snap lockdown.Snapshot) {
 		a.setNotice(snap.Err, true)
 	}
 
+	// If Surge briefly bounces its VIF (e.g., when toggling System Proxy while Enhanced Mode
+	// remains enabled), wait transientGraceDelay before flashing the tray red or sending a
+	// system notification. Helper rebinds /2 routes in <50ms via route monitor.
+	isTransientBounce := hadPrev &&
+		prev == lockdown.StateProtected &&
+		(snap.State == lockdown.StateBlocked || snap.State == lockdown.StateRecoverable)
+
+	if isTransientBounce {
+		a.scheduleDisruptionAlert()
+		return
+	}
+
+	// While a grace timer is already running and state stays disrupted, keep waiting for it.
+	if a.pendingAlertTimer != nil && (snap.State == lockdown.StateBlocked || snap.State == lockdown.StateRecoverable) {
+		return
+	}
+
+	// Recovered or unlocked cleanly: cancel any pending disruption alert.
+	a.cancelPendingAlert()
 	a.syncTray()
 
-	if hadPrev && prev != snap.State {
-		a.notifyTransition(prev, snap.State)
+	if snap.State == lockdown.StateUnlocked {
+		a.blockedNotified = false
+		return
 	}
+
+	if snap.State == lockdown.StateProtected && a.blockedNotified {
+		a.blockedNotified = false
+		a.notifyRecovered()
+		return
+	}
+
+	if hadPrev && prev != snap.State && (snap.State == lockdown.StateBlocked || (snap.State == lockdown.StateRecoverable && !snap.HelperInstalled)) {
+		a.blockedNotified = true
+		a.notifyDisrupted(snap)
+	}
+}
+
+func (a *lockdownApp) scheduleDisruptionAlert() {
+	a.cancelPendingAlert()
+	a.pendingAlertTimer = time.AfterFunc(transientGraceDelay, func() {
+		if a.svc == nil {
+			return
+		}
+		snap := a.svc.Inspect(context.Background())
+		mygo.RunOnMain(func() {
+			a.pendingAlertTimer = nil
+			a.snap = snap
+			a.lastState = snap.State
+			if !a.busy {
+				a.lockToggle = snap.Locked()
+				a.helperToggle = snap.HelperInstalled
+			}
+			a.syncTray()
+			if a.win != nil && a.win.IsVisible() {
+				a.win.Invalidate()
+			}
+			if snap.State == lockdown.StateBlocked || (snap.State == lockdown.StateRecoverable && !snap.HelperInstalled) {
+				if !a.blockedNotified {
+					a.blockedNotified = true
+					a.notifyDisrupted(snap)
+				}
+			}
+		})
+	})
 }
 
 func (a *lockdownApp) syncTray() {
@@ -87,13 +161,13 @@ func (a *lockdownApp) syncTray() {
 	switch a.snap.State {
 	case lockdown.StateBlocked:
 		a.tray.SetTitle(" BLOCKED")
-		a.tray.SetToolTip("Surge VIF Lockdown — 外网已阻断（Surge VIF 断开），点击打开面板或 Release")
+		a.tray.SetToolTip("Surge VIF Lockdown — 外网已阻断（Surge 增强模式已断开），点击打开面板或 Release")
 	case lockdown.StateRecoverable:
 		a.tray.SetTitle(" REBIND")
 		a.tray.SetToolTip("Surge VIF Lockdown — Surge 已恢复，点击重新绑定路由")
 	case lockdown.StateProtected:
 		a.tray.SetTitle("")
-		a.tray.SetToolTip("Surge VIF Lockdown — 已保护（Surge VIF 正常）")
+		a.tray.SetToolTip("Surge VIF Lockdown — 已保护（Surge 增强模式正常）")
 	case lockdown.StatePartial:
 		a.tray.SetTitle(" !")
 		a.tray.SetToolTip("Surge VIF Lockdown — Reject 路由不完整")
@@ -103,34 +177,39 @@ func (a *lockdownApp) syncTray() {
 	}
 }
 
-func (a *lockdownApp) notifyTransition(prev, cur lockdown.State) {
+func (a *lockdownApp) notifyDisrupted(snap lockdown.Snapshot) {
 	if !mygo.NotificationsSupported() {
 		return
 	}
-	switch {
-	case cur == lockdown.StateBlocked:
+	switch snap.State {
+	case lockdown.StateBlocked:
 		mygo.NewNotification(mygo.NotificationOptions{
 			ID:       "vif-lockdown-state",
-			Title:    "VIF Lockdown 已触发断路保护",
-			Subtitle: "Surge 虚拟网卡已断开",
+			Title:    "Surge VIF Lockdown 已触发断路保护",
+			Subtitle: "Surge 增强模式（虚拟网卡）已断开",
 			Body:     "公网流量已被内核 Reject 路由拦截。恢复 Surge 增强模式即可联网，或在菜单栏点击 Release。",
 		}).Show()
-	case cur == lockdown.StateRecoverable && !a.snap.HelperInstalled:
+	case lockdown.StateRecoverable:
 		mygo.NewNotification(mygo.NotificationOptions{
 			ID:       "vif-lockdown-state",
 			Title:    "Surge 虚拟网卡已恢复",
-			Subtitle: fmt.Sprintf("检测到新网卡 %s", a.snap.VIFInterface),
-			Body:     "点击菜单栏「重新绑定」即可恢复联网，或安装后台 Helper 自动恢复。",
-		}).Show()
-	case (prev == lockdown.StateBlocked || prev == lockdown.StateRecoverable) && cur == lockdown.StateProtected:
-		mygo.NewNotification(mygo.NotificationOptions{
-			ID:       "vif-lockdown-state",
-			Title:    "VIF Lockdown 网络已恢复",
-			Subtitle: fmt.Sprintf("已绑定 %s", a.snap.VIFInterface),
-			Body:     "代理流量已恢复正常，断路保护继续生效中。",
-			Silent:   true,
+			Subtitle: fmt.Sprintf("检测到新网卡 %s", snap.VIFInterface),
+			Body:     "点击菜单栏「重新绑定」即可恢复联网，或开启后台 Helper 自动恢复。",
 		}).Show()
 	}
+}
+
+func (a *lockdownApp) notifyRecovered() {
+	if !mygo.NotificationsSupported() {
+		return
+	}
+	mygo.NewNotification(mygo.NotificationOptions{
+		ID:       "vif-lockdown-state",
+		Title:    "Surge VIF Lockdown 网络已恢复",
+		Subtitle: fmt.Sprintf("已绑定 %s", a.snap.VIFInterface),
+		Body:     "增强模式代理已恢复正常，断路保护继续生效中。",
+		Silent:   true,
+	}).Show()
 }
 
 func (a *lockdownApp) refreshAsync() {
@@ -483,6 +562,7 @@ func (a *lockdownApp) ready() {
 	})
 
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.cancelPendingAlert()
 		if a.stopPoll != nil {
 			a.stopPoll()
 		}
@@ -496,36 +576,78 @@ func (a *lockdownApp) ready() {
 
 // runWatchDaemon runs as root via LaunchDaemon:
 //  1. Installs /1 Reject Routes once at startup (binding /2 immediately if Surge is already up).
-//  2. Polls every second: whenever Reject Routes are active and Surge brings up a fresh utun
-//     without /2 routes, it automatically rebinds /2 routes so connectivity recovers seamlessly.
+//  2. Watches real-time macOS kernel routing events via `route -n monitor` (plus a 3s fallback
+//     ticker): whenever Reject Routes are active and Surge reloads/rebuilds its VIF (such as when
+//     toggling System Proxy or restarting Surge), it rebinds /2 routes within ~50ms seamlessly.
 //  3. If the user explicitly calls Release (RejectV4Count == 0), it stays quiet and never re-locks.
 func runWatchDaemon(svc lockdown.Service, blockIPv6 bool) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	log.Printf("[helper] VIF Lockdown watch daemon started (blockIPv6=%v)", blockIPv6)
+	log.Printf("[helper] Surge VIF Lockdown watch daemon started (v%s, blockIPv6=%v)", appVersion, blockIPv6)
 	if err := svc.Lock(ctx, lockdown.LockOptions{BlockIPv6: blockIPv6, Force: true}); err != nil {
 		log.Printf("[helper] initial lock error: %v", err)
 	}
 
-	ticker := time.NewTicker(1 * time.Second)
-	defer ticker.Stop()
+	routeEvents := lockdown.WatchRouteEvents(ctx)
+	fallbackTicker := time.NewTicker(3 * time.Second)
+	defer fallbackTicker.Stop()
+
+	var (
+		coalesceTimer *time.Timer
+		coalesceCh    <-chan time.Time
+		lastRebindAt  time.Time
+	)
+
+	checkAndRebind := func() {
+		if time.Since(lastRebindAt) < 150*time.Millisecond {
+			return
+		}
+		snap := svc.Inspect(ctx)
+		if snap.State == lockdown.StateRecoverable {
+			log.Printf("[helper] detected Surge VIF (%s) needing /2 rebind...", snap.VIFInterface)
+			if err := svc.Rebind(ctx); err != nil {
+				log.Printf("[helper] rebind error: %v", err)
+			} else {
+				lastRebindAt = time.Now()
+				log.Printf("[helper] rebound /2 routes to %s successfully", snap.VIFInterface)
+			}
+		}
+	}
 
 	for {
 		select {
 		case <-ctx.Done():
+			if coalesceTimer != nil {
+				coalesceTimer.Stop()
+			}
 			log.Printf("[helper] shutting down")
 			return 0
-		case <-ticker.C:
-			snap := svc.Inspect(ctx)
-			if snap.State == lockdown.StateRecoverable {
-				log.Printf("[helper] detected Surge VIF recovery on %s, rebinding /2 routes...", snap.VIFInterface)
-				if err := svc.Rebind(ctx); err != nil {
-					log.Printf("[helper] rebind error: %v", err)
-				} else {
-					log.Printf("[helper] rebound /2 routes to %s successfully", snap.VIFInterface)
-				}
+		case _, ok := <-routeEvents:
+			if !ok {
+				routeEvents = nil
+				continue
 			}
+			// Coalesce rapid bursts of route mutations (e.g., 4 route deletes in a row)
+			// and rebind within ~40ms instead of waiting for a 1s poll tick.
+			if coalesceTimer == nil {
+				coalesceTimer = time.NewTimer(40 * time.Millisecond)
+				coalesceCh = coalesceTimer.C
+			} else {
+				if !coalesceTimer.Stop() {
+					select {
+					case <-coalesceTimer.C:
+					default:
+					}
+				}
+				coalesceTimer.Reset(40 * time.Millisecond)
+			}
+		case <-coalesceCh:
+			coalesceCh = nil
+			coalesceTimer = nil
+			checkAndRebind()
+		case <-fallbackTicker.C:
+			checkAndRebind()
 		}
 	}
 }

@@ -1,7 +1,7 @@
 {
   "name": "Surge VIF Lockdown",
   "identifier": "com.wwhsaber.surgeviflockdown",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "out": "build",
   "updates": {
     "publicKey": "TAgqkr8q3+PZRUcYZ5qectzl9HGNgZ6Sewlj4nwztno=",
